@@ -2,7 +2,7 @@ use super::{
     ErrorWrapper,
     io::{extension, invalid_input, read_segmentation, write_mesh},
     metrics::write_metrics,
-    remesh::apply_remesh_subcommand,
+    remesh::{apply_remesh_subcommand, relative},
     smooth::{MeshSmoothCommands, apply_smoothing_method},
 };
 use clap::{Command, Subcommand};
@@ -10,7 +10,7 @@ use conspire::{
     geometry::{
         Coordinate, Coordinates,
         grid::{Gradient, MarchingCubes, Voxels},
-        mesh::{Class, Connectivity, Fitting, Mesh, Tessellation, Tolerance, Watertight},
+        mesh::{Class, Connectivity, Fitting, Mesh, Tessellation, Watertight},
         ntree::{Balance, Balancing, CurvatureSizing, Dualization, Octree, Pairing},
         segmentation::Segmentation,
     },
@@ -131,9 +131,9 @@ pub struct MeshArgs {
     #[arg(long, short = 'u', value_name = "SPACING")]
     pub uniform: Option<f64>,
 
-    /// Chord-error tolerance relative to the local radius of curvature [default: disabled]
-    #[arg(long, short = 't', value_name = "TOL")]
-    pub tolerance: Option<f64>,
+    /// Edges per radian at the local radius of curvature [default: disabled]
+    #[arg(long, short = 'c', value_name = "EDGES")]
+    pub curvature: Option<f64>,
 
     /// Uses weak balancing instead of the default strong balancing
     #[arg(action, long)]
@@ -394,7 +394,7 @@ fn hexahedralize(args: MeshArgs, quiet: bool) -> Result<(), ErrorWrapper> {
             &tessellation,
             args.scale,
             CurvatureSizing {
-                tolerance: args.tolerance.map(Tolerance::Relative),
+                tolerance: args.curvature.map(relative),
                 ..Default::default()
             },
             0,
@@ -471,7 +471,7 @@ fn tetrahedralize(args: MeshArgs, quiet: bool) -> Result<(), ErrorWrapper> {
             Balancing::Strong(1),
             Pairing::None,
             args.scale,
-            args.tolerance.map(Tolerance::Relative),
+            args.curvature.map(relative),
         )?
     };
     tessellation.trim(&mut mesh)?;
@@ -544,7 +544,7 @@ fn cut(args: MeshArgs, element: &Element, quiet: bool) -> Result<(), ErrorWrappe
         } else {
             Balancing::Strong(args.levels)
         };
-        let tolerance = args.tolerance.map(Tolerance::Relative);
+        let tolerance = args.curvature.map(relative);
         if polyhedral {
             tessellation.octree_background(balancing, args.scale, tolerance)
         } else {

@@ -10,7 +10,7 @@ use conspire::{
 use std::time::Instant;
 
 pub const REMESH_DEFAULT_ITERS: usize = 5;
-pub const ADAPTIVE_DEFAULT_TOLERANCE: f64 = 0.1;
+pub const ADAPTIVE_DEFAULT_CURVATURE: f64 = 5.0;
 pub const ADAPTIVE_DEFAULT_GRADATION: f64 = 0.5;
 
 #[derive(Subcommand, Debug)]
@@ -50,9 +50,9 @@ pub enum MeshRemeshCommands {
         #[arg(long, value_name = "MAX")]
         maximum: f64,
 
-        /// Chord-error tolerance relative to the local radius of curvature
-        #[arg(default_value_t = ADAPTIVE_DEFAULT_TOLERANCE, long, short = 't', value_name = "TOL")]
-        tolerance: f64,
+        /// Edges per radian at the local radius of curvature
+        #[arg(default_value_t = ADAPTIVE_DEFAULT_CURVATURE, long, short = 'c', value_name = "EDGES")]
+        curvature: f64,
 
         /// Size gradation factor
         #[arg(default_value_t = ADAPTIVE_DEFAULT_GRADATION, long, short = 'g', value_name = "GRAD")]
@@ -117,18 +117,18 @@ pub fn apply_remeshing(
             iterations,
             minimum,
             maximum,
-            tolerance,
+            curvature,
             gradation,
         } => {
             crate::echo!(
                 quiet,
                 "   \x1b[1;96mRemeshing\x1b[0m with {iterations} iterations of adaptive sizing \
-                (edge length {minimum}\u{2013}{maximum}, tolerance {tolerance}, gradation {gradation})"
+                (edge length {minimum}\u{2013}{maximum}, {curvature} edges per radian, gradation {gradation})"
             );
             Remeshing {
                 iterations,
                 metric: RemeshingMetric::Isotropic(IsotropicSizing::Adaptive {
-                    tolerance: Tolerance::Relative(tolerance),
+                    tolerance: relative(curvature),
                     minimum: Length::meters(minimum),
                     maximum: Length::meters(maximum),
                     gradation,
@@ -145,4 +145,9 @@ pub fn apply_remeshing(
         mesh.number_of_nodes()
     );
     Ok(mesh)
+}
+
+/// The chord-error tolerance, relative to the local radius of curvature, giving `edges` per radian.
+pub fn relative(edges: f64) -> Tolerance {
+    Tolerance::Relative(1.0 - (1.0 - 1.0 / (3.0 * edges * edges)).max(0.0).sqrt())
 }

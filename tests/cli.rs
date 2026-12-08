@@ -132,8 +132,8 @@ fn mesh_hexdom_to_vtu() {
     assert_nonempty(&output);
 }
 
-/// Size of the vtu a cut path writes for the sphere, with an optional `--tolerance`.
-fn cut_size(element: &str, tolerance: Option<&str>) -> u64 {
+/// Size of the vtu a cut path writes for the sphere, with an optional `--curvature`.
+fn cut_size(element: &str, curvature: Option<&str>) -> u64 {
     let (input, output) = (sphere(), out("vtu"));
     let mut args = vec![
         "mesh",
@@ -145,8 +145,8 @@ fn cut_size(element: &str, tolerance: Option<&str>) -> u64 {
         "-s",
         "5",
     ];
-    if let Some(tolerance) = tolerance {
-        args.extend(["-t", tolerance]);
+    if let Some(curvature) = curvature {
+        args.extend(["-c", curvature]);
     }
     run(&args);
     std::fs::metadata(&output)
@@ -155,13 +155,13 @@ fn cut_size(element: &str, tolerance: Option<&str>) -> u64 {
 }
 
 #[test]
-fn mesh_hexdom_tolerance_refines() {
-    assert!(cut_size("hexdom", Some("0.001")) > cut_size("hexdom", None));
+fn mesh_hexdom_curvature_refines() {
+    assert!(cut_size("hexdom", Some("10")) > cut_size("hexdom", None));
 }
 
 #[test]
-fn mesh_poly_tolerance_refines() {
-    assert!(cut_size("poly", Some("0.001")) > cut_size("poly", None));
+fn mesh_poly_curvature_refines() {
+    assert!(cut_size("poly", Some("10")) > cut_size("poly", None));
 }
 
 #[test]
@@ -176,8 +176,8 @@ fn mesh_tet_to_vtu() {
         output.to_str().unwrap(),
         "-s",
         "5",
-        "-t",
-        "0.1",
+        "-c",
+        "1.3",
     ]);
     assert_nonempty(&output);
 }
