@@ -280,6 +280,11 @@ close to the size of the reference.  The `--metrics` option writes the
 quality of every element, in the same four measures as before.  These
 numbers come from `automesh` 0.4.7.
 
+> Curvature-driven sizing was off by default then.  It is now on, at 5 edges
+> per radian, so the octree command also refines for curvature and its numbers
+> will differ.  The uniform lattice is unaffected.  They have not yet been
+> regenerated.
+
 ### Comparison
 
 | | Tong 2024 | `automesh` uniform lattice | `automesh` adaptive octree |
@@ -414,6 +419,11 @@ The script [`bone_sweep.py`](bone_sweep.py) runs 56 configurations of
 whole sweep took under two minutes, about 1 minute and 48 seconds, with four
 runs in parallel.  No configuration without smoothing raises the worst element
 above 0.31.
+
+> The sweep was run while curvature-driven sizing was off by default.  Runs that
+> do not pass `--curvature` now also refine at 5 edges per radian, so their
+> numbers will differ, except on the uniform lattice.  It has not yet been
+> rerun.
 
 | lever | runs | result |
 | --- | ---: | --- |

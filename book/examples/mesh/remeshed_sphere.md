@@ -71,6 +71,11 @@ natural element size baked into the input, so `--scale` matters — and its
 effect on element quality is **not monotonic**.  Sweeping it, and checking
 the minimum scaled Jacobian with [metrics](../../cli/metrics.md), gives:
 
+> These counts and the quality below were measured while curvature-driven
+> sizing was off by default.  At the default of 5 edges per radian the sphere is
+> also refined for curvature, so they will differ.  They have not yet been
+> regenerated.
+
 | `--scale` | elements | min scaled Jacobian | mean scaled Jacobian |
 | :---: | ---: | ---: | ---: |
 | 3 (default) | 7 | — | — |
