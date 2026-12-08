@@ -42,7 +42,7 @@ or a download link is already in the repository.
 
 ```sh
 # TODO: add appropriate remesh command, e.g.,
-automesh remesh -i stanford_bunny.stl -o bunny_adaptive.stl adaptive --minimum 0.002 --maximum 0.040 -n 25 -t 0.02
+automesh remesh -i stanford_bunny.stl -o bunny_adaptive.stl adaptive --minimum 0.002 --maximum 0.040 -n 25
 ```
 
 #TODO: Image of the updated tesselation
@@ -57,7 +57,7 @@ automesh mesh hex ... # TODO finish exact specification
 
 4. Metrics
 
-#TODO 
+#TODO
 
 * Node count, element count
 * Four histograms showing quality measures: Max Edge Ratio, Min Scaled Jacobian, Max Skew, Element Volume

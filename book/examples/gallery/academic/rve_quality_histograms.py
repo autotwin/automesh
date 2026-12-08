@@ -23,7 +23,7 @@ cd ~/autotwin/automesh/book/examples/gallery/academic
 # (see the Downloads section of rve.md), then:
 automesh convert mesh -i tetrahedra_4.exo -o tetrahedra_4.inp
 automesh mesh hex --input comparison.stl --output hexahedra.exo \
-    --scale 10 --tolerance 1e-3
+    --scale 10 --curvature 5
 automesh metrics -i tetrahedra_4.inp -o tet4_metrics.csv
 automesh metrics -i hexahedra.exo -o hex_metrics.csv
 python rve_quality_histograms.py tet4_metrics.csv hex_metrics.csv \
@@ -33,9 +33,11 @@ Output
 ------
 The `rve_quality_histograms.svg` visualization file.
 """
+
 import sys
 
 import matplotlib
+
 matplotlib.use("svg")
 import matplotlib.pyplot as plt
 import numpy as np
@@ -64,8 +66,16 @@ def csv_load(*, path):
     return {name: data[:, i] for i, name in enumerate(header)}
 
 
-def panel_plot(*, ax, first, second, title, log_x=False,
-               first_label="tet4 (Cubit)", second_label="automesh hex"):
+def panel_plot(
+    *,
+    ax,
+    first,
+    second,
+    title,
+    log_x=False,
+    first_label="tet4 (Cubit)",
+    second_label="automesh hex",
+):
     """Draws one metric panel as two overlapping step histograms."""
     lo = min(first.min(), second.min())
     hi = max(first.max(), second.max())
@@ -79,10 +89,26 @@ def panel_plot(*, ax, first, second, title, log_x=False,
         bins = np.linspace(lo, hi, 41)
     # Unfilled step outlines with alpha on the line itself, so crossing and
     # overlapping outlines blend rather than hide one another.
-    ax.hist(first, bins=bins, histtype="step", linewidth=2.0, color=SERIES_R,
-            alpha=0.75, linestyle="-", label=first_label)
-    ax.hist(second, bins=bins, histtype="step", linewidth=1.5, color=SERIES_G,
-            alpha=0.75, linestyle="--", label=second_label)
+    ax.hist(
+        first,
+        bins=bins,
+        histtype="step",
+        linewidth=2.0,
+        color=SERIES_R,
+        alpha=0.75,
+        linestyle="-",
+        label=first_label,
+    )
+    ax.hist(
+        second,
+        bins=bins,
+        histtype="step",
+        linewidth=1.5,
+        color=SERIES_G,
+        alpha=0.75,
+        linestyle="--",
+        label=second_label,
+    )
     ax.set_yscale("log")
     ax.set_title(title, color=INK, fontsize=11)
     ax.set_xlabel(title, color=INK, fontsize=9)
@@ -96,8 +122,11 @@ def panel_plot(*, ax, first, second, title, log_x=False,
 
 def main():
     if not 4 <= len(sys.argv) <= 6:
-        print(f"usage: {sys.argv[0]} <tet4.csv> <hex.csv> <out.svg> "
-              f"[<first label> <second label>]", file=sys.stderr)
+        print(
+            f"usage: {sys.argv[0]} <tet4.csv> <hex.csv> <out.svg> "
+            f"[<first label> <second label>]",
+            file=sys.stderr,
+        )
         sys.exit(1)
     first_path, second_path, out_path = sys.argv[1], sys.argv[2], sys.argv[3]
     first_label = sys.argv[4] if len(sys.argv) > 4 else "tet4 (Cubit)"
@@ -109,17 +138,32 @@ def main():
     fig, axes = plt.subplots(2, 2, figsize=(9, 7))
     fig.patch.set_facecolor(SURFACE)
     for ax, (key, title) in zip(axes.flat, COLUMNS):
-        panel_plot(ax=ax, first=first[key], second=second[key], title=title,
-                   log_x=(key == "maximum edge ratio"),
-                   first_label=first_label, second_label=second_label)
+        panel_plot(
+            ax=ax,
+            first=first[key],
+            second=second[key],
+            title=title,
+            log_x=(key == "maximum edge ratio"),
+            first_label=first_label,
+            second_label=second_label,
+        )
 
     handles, labels = axes.flat[0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="upper center", ncol=2, frameon=False,
-               fontsize=9, bbox_to_anchor=(0.5, 1.0))
+    fig.legend(
+        handles,
+        labels,
+        loc="upper center",
+        ncol=2,
+        frameon=False,
+        fontsize=9,
+        bbox_to_anchor=(0.5, 1.0),
+    )
     fig.tight_layout(rect=[0, 0, 1, 0.93])
     fig.savefig(out_path, facecolor=SURFACE)
-    print(f"{out_path}: {len(first[COLUMNS[0][0]])} tet4 elements, "
-          f"{len(second[COLUMNS[0][0]])} hex elements")
+    print(
+        f"{out_path}: {len(first[COLUMNS[0][0]])} tet4 elements, "
+        f"{len(second[COLUMNS[0][0]])} hex elements"
+    )
 
 
 if __name__ == "__main__":

@@ -72,11 +72,15 @@ tetrahedral meshes.
 ```sh
 automesh mesh hex --input comparison.stl \
 --output hexahedra.exo \
---scale 10 --tolerance 1e-3
+--scale 10 --curvature 5
 ```
 
 This meshes adaptively, then buffers the hexahedra onto the geometry, yielding
 17,350 elements and 19,056 nodes in about 3 seconds.
+
+> These counts, the hex column of the table above, and the figures below were
+> made with the earlier absolute `--tolerance 1e-3` and have not yet been
+> regenerated for `--curvature`.
 
 The [Metrics](#metrics-figure) figure below shows this mesh, both whole and
 cut through the pore centers, so the interior adaptivity is visible.

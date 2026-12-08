@@ -131,9 +131,9 @@ def main() -> None:
         "bunny_iter_n5": "uniform 0.006, 5 iterations",
         "bunny_compare_uniform": "uniform, size 0.0036",
         "bunny_adaptive": "adaptive, 0.002-0.040",
-        "bunny_tol_tight": "tolerance 0.0002",
-        "bunny_tol_mid": "tolerance 0.002",
-        "bunny_tol_loose": "tolerance 0.02",
+        "bunny_tol_tight": "13 edges per radian",
+        "bunny_tol_mid": "5 edges per radian",
+        "bunny_tol_loose": "2 edges per radian",
         "bunny_adapt_grad_lo": "adaptive, gradation 0.1",
         "bunny_adapt_grad_hi": "adaptive, gradation 0.9",
     }
