@@ -2,7 +2,7 @@ use super::{
     ErrorWrapper,
     io::{extension, invalid_input, read_segmentation, write_mesh},
     metrics::write_metrics,
-    remesh::{apply_remesh_subcommand, relative},
+    remesh::{ADAPTIVE_DEFAULT_CURVATURE, apply_remesh_subcommand, relative},
     smooth::{MeshSmoothCommands, apply_smoothing_method},
 };
 use clap::{Command, Subcommand};
@@ -131,9 +131,9 @@ pub struct MeshArgs {
     #[arg(long, short = 'u', value_name = "SPACING")]
     pub uniform: Option<f64>,
 
-    /// Edges per radian at the local radius of curvature [default: disabled]
-    #[arg(long, short = 'c', value_name = "EDGES")]
-    pub curvature: Option<f64>,
+    /// Edges per radian at the local radius of curvature
+    #[arg(default_value_t = ADAPTIVE_DEFAULT_CURVATURE, long, short = 'c', value_name = "EDGES")]
+    pub curvature: f64,
 
     /// Uses weak balancing instead of the default strong balancing
     #[arg(action, long)]
@@ -394,7 +394,7 @@ fn hexahedralize(args: MeshArgs, quiet: bool) -> Result<(), ErrorWrapper> {
             &tessellation,
             args.scale,
             CurvatureSizing {
-                tolerance: args.curvature.map(relative),
+                tolerance: Some(relative(args.curvature)),
                 ..Default::default()
             },
             0,
@@ -471,7 +471,7 @@ fn tetrahedralize(args: MeshArgs, quiet: bool) -> Result<(), ErrorWrapper> {
             Balancing::Strong(1),
             Pairing::None,
             args.scale,
-            args.curvature.map(relative),
+            Some(relative(args.curvature)),
         )?
     };
     tessellation.trim(&mut mesh)?;
@@ -544,7 +544,7 @@ fn cut(args: MeshArgs, element: &Element, quiet: bool) -> Result<(), ErrorWrappe
         } else {
             Balancing::Strong(args.levels)
         };
-        let tolerance = args.curvature.map(relative);
+        let tolerance = Some(relative(args.curvature));
         if polyhedral {
             tessellation.octree_background(balancing, args.scale, tolerance)
         } else {
