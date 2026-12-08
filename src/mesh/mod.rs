@@ -10,7 +10,7 @@ use conspire::{
     geometry::{
         Coordinate, Coordinates,
         grid::{Gradient, MarchingCubes, Voxels},
-        mesh::{Class, Connectivity, Fitting, Mesh, Tessellation, Watertight},
+        mesh::{Class, Connectivity, Fitting, Mesh, Tessellation, Tolerance, Watertight},
         ntree::{Balance, Balancing, CurvatureSizing, Dualization, Octree, Pairing},
         segmentation::Segmentation,
     },
@@ -131,7 +131,7 @@ pub struct MeshArgs {
     #[arg(long, short = 'u', value_name = "SPACING")]
     pub uniform: Option<f64>,
 
-    /// Chord-error tolerance for curvature-driven refinement [default: disabled]
+    /// Chord-error tolerance relative to the local radius of curvature [default: disabled]
     #[arg(long, short = 't', value_name = "TOL")]
     pub tolerance: Option<f64>,
 
@@ -394,7 +394,7 @@ fn hexahedralize(args: MeshArgs, quiet: bool) -> Result<(), ErrorWrapper> {
             &tessellation,
             args.scale,
             CurvatureSizing {
-                tolerance: args.tolerance.map(Length::meters),
+                tolerance: args.tolerance.map(Tolerance::Relative),
                 ..Default::default()
             },
             0,
@@ -471,7 +471,7 @@ fn tetrahedralize(args: MeshArgs, quiet: bool) -> Result<(), ErrorWrapper> {
             Balancing::Strong(1),
             Pairing::None,
             args.scale,
-            args.tolerance.map(Length::meters),
+            args.tolerance.map(Tolerance::Relative),
         )?
     };
     tessellation.trim(&mut mesh)?;
@@ -544,7 +544,7 @@ fn cut(args: MeshArgs, element: &Element, quiet: bool) -> Result<(), ErrorWrappe
         } else {
             Balancing::Strong(args.levels)
         };
-        let tolerance = args.tolerance.map(Length::meters);
+        let tolerance = args.tolerance.map(Tolerance::Relative);
         if polyhedral {
             tessellation.octree_background(balancing, args.scale, tolerance)
         } else {

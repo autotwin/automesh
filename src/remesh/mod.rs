@@ -4,7 +4,7 @@ use super::{
 };
 use clap::Subcommand;
 use conspire::{
-    geometry::mesh::{IsotropicSizing, Mesh, Remeshing, RemeshingMetric},
+    geometry::mesh::{IsotropicSizing, Mesh, Remeshing, RemeshingMetric, Tolerance},
     units::Length,
 };
 use std::time::Instant;
@@ -50,7 +50,7 @@ pub enum MeshRemeshCommands {
         #[arg(long, value_name = "MAX")]
         maximum: f64,
 
-        /// Curvature tolerance
+        /// Chord-error tolerance relative to the local radius of curvature
         #[arg(default_value_t = ADAPTIVE_DEFAULT_TOLERANCE, long, short = 't', value_name = "TOL")]
         tolerance: f64,
 
@@ -128,7 +128,7 @@ pub fn apply_remeshing(
             Remeshing {
                 iterations,
                 metric: RemeshingMetric::Isotropic(IsotropicSizing::Adaptive {
-                    tolerance: Length::meters(tolerance),
+                    tolerance: Tolerance::Relative(tolerance),
                     minimum: Length::meters(minimum),
                     maximum: Length::meters(maximum),
                     gradation,
