@@ -640,12 +640,12 @@ remeshed surface.  Its longest edge is 0.134, against 0.155.
 
 `automesh mesh hex`'s adaptive octree combines two refinement signals:
 
-1. **curvature-driven sizing**, gated by a chord-error tolerance
-   (`--tolerance`, disabled by default), and
+1. **curvature-driven sizing**, set by the number of edges per radian at the
+   local radius of curvature (`--curvature`, disabled by default), and
 2. **local-thickness sizing**, from the shape diameter function of
    Shapira, Shamir, and Cohen-Or.[^Shapira2008]
 
-No script on this page passes `--tolerance`, so curvature-driven sizing never
+No script on this page passes `--curvature`, so curvature-driven sizing never
 activates here.  **Local thickness alone** (not curvature) sets the octree's
 refinement target.
 

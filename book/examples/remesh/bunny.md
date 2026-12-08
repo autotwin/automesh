@@ -127,19 +127,23 @@ from *uniform* sizing at the same triangle budget: adaptive keeps small triangle
 on high-curvature features (ears, head, paws) and enlarges them on the smooth
 flanks.
 
-A wide edge-length spread (`--minimum 0.002 --maximum 0.040`) with a low
-`--tolerance` accentuates this: only the highest-curvature regions are refined to
-the minimum, while everything smooth relaxes toward the maximum.
+A wide edge-length spread (`--minimum 0.002 --maximum 0.040`) accentuates this:
+only the highest-curvature regions are refined to the minimum, while everything
+smooth relaxes toward the maximum.
 
 <details open>
 <summary>The uniform and adaptive <code>remesh</code> commands</summary>
 
 ```sh
 automesh remesh -i stanford_bunny.stl -o bunny_compare_uniform.stl uniform  -s 0.0036 -n 20
-automesh remesh -i stanford_bunny.stl -o bunny_adaptive.stl        adaptive --minimum 0.002 --maximum 0.040 -n 25 -t 0.02
+automesh remesh -i stanford_bunny.stl -o bunny_adaptive.stl        adaptive --minimum 0.002 --maximum 0.040 -n 25
 ```
 
 </details>
+
+> The adaptive renders and facet counts on this page were made with the
+> earlier `--tolerance`, an absolute chord error, and have not yet been
+> regenerated for `--curvature`.
 
 | uniform (9,541 facets) | adaptive (9,698 facets) |
 | :---: | :---: |
@@ -149,60 +153,57 @@ Both meshes use a similar number of facets, but adaptive spends them where the
 surface bends most: the ears, head, and paws are finely triangulated while the
 smooth flanks and haunches are left coarse.
 
-## Adaptive curvature tolerance (`--tolerance`)
+## Adaptive curvature (`--curvature`)
 
-The tolerance sets the target edge length through the
+`--curvature` is the number of edges per radian of turning at the local radius
+of curvature.  For $n$ edges per radian it sets a chord-error tolerance relative
+to that radius, $c = 1 - \sqrt{1 - 1/(3n^{2})}$, and the target edge length then
+follows the
 [Dunyach sizing formula](https://diglib.eg.org/items/bd0987f0-b1d0-45cc-bde4-2a99ebf51946)[^Dunyach_2013],
 as implemented in the [`conspire`](https://github.com/mrbuche/conspire.rs) Rust
 library[^conspire] on which [`automesh`](https://github.com/autotwin/automesh) is
 built:
 
-$$ L = \sqrt{\frac{6\,\varepsilon}{\kappa} - 3\,\varepsilon^{2}}, \qquad \text{clamped to } [\text{minimum},\ \text{maximum}], $$
+$$ L = \sqrt{\frac{6\,\varepsilon}{\kappa} - 3\,\varepsilon^{2}}, \qquad \varepsilon = \frac{c}{\kappa}, \qquad \text{clamped to } [\text{minimum},\ \text{maximum}], $$
 
-where $\varepsilon$ is the tolerance and $\kappa$ is the local surface curvature
-(flat regions, $\kappa \to 0$, take the maximum edge length).
+where $\kappa$ is the local surface curvature (flat regions, $\kappa \to 0$,
+take the maximum edge length).  Together these give $L = 1/(n\,\kappa)$: each
+edge turns through $1/n$ radians of the surface, whatever its size, so a shape
+and a scaled copy of it are remeshed alike.  The default is 5 edges per radian,
+about 31 per full circle.
 
-Its effect on the facet count is **not monotonic** — and this is the part that is
-easy to get backwards.  Sweeping the tolerance at fixed
-`--minimum 0.002 --maximum 0.040 -n 25` gives a U-shaped curve:
+More edges per radian always means shorter edges where the surface curves, so
+the facet count rises with `--curvature` until the minimum edge length takes
+over, and falls toward the uniform maximum-length mesh as it is lowered.
+Sweeping it at fixed `--minimum 0.002 --maximum 0.040 -n 25`:
 
 <details open>
-<summary>The three tolerance <code>remesh</code> commands</summary>
+<summary>The three curvature <code>remesh</code> commands</summary>
 
 ```sh
-automesh remesh -i stanford_bunny.stl -o bunny_tol_tight.stl adaptive --minimum 0.002 --maximum 0.040 -n 25 -t 0.0002
-automesh remesh -i stanford_bunny.stl -o bunny_tol_mid.stl   adaptive --minimum 0.002 --maximum 0.040 -n 25 -t 0.002
-automesh remesh -i stanford_bunny.stl -o bunny_tol_loose.stl adaptive --minimum 0.002 --maximum 0.040 -n 25 -t 0.02
+automesh remesh -i stanford_bunny.stl -o bunny_tol_tight.stl adaptive --minimum 0.002 --maximum 0.040 -n 25 -c 13
+automesh remesh -i stanford_bunny.stl -o bunny_tol_mid.stl   adaptive --minimum 0.002 --maximum 0.040 -n 25 -c 5
+automesh remesh -i stanford_bunny.stl -o bunny_tol_loose.stl adaptive --minimum 0.002 --maximum 0.040 -n 25 -c 2
 ```
 
 </details>
 
+> The plot and renders in this section still show the earlier absolute
+> `--tolerance`, whose facet count was U-shaped: remeshing clamped regions
+> sharper than $\kappa^{*} = 2/\varepsilon$ to the minimum edge length, so both
+> very small and very large tolerances refined the mesh.  With `--curvature`
+> the tolerance scales with the local radius and that clamping does not occur.
+> They have not yet been regenerated.
+
 ![bunny_tolerance.png](bunny_tolerance.png)
 
-Both very small and very large tolerances refine the mesh; the *coarsest* result
-is in between (near $\varepsilon \approx 0.002$ here):
-
-| tight, `-t 0.0002` (7,133 facets) | moderate, `-t 0.002` (1,452 facets) | loose, `-t 0.02` (9,698 facets) |
+| fine, `-c 13` | moderate, `-c 5` | coarse, `-c 2` |
 | :---: | :---: | :---: |
 | ![bunny_tol_tight.png](bunny_tol_tight.png) | ![bunny_tol_mid.png](bunny_tol_mid.png) | ![bunny_tol_loose.png](bunny_tol_loose.png) |
 
-Why the U shape?  The tolerance acts as a curvature cutoff $\kappa^{*} = 2/\varepsilon$:
-regions sharper than $\kappa^{*}$ clamp to the minimum edge length, while flatter
-regions follow the formula above.
-
-- **Small $\varepsilon$** (large cutoff): few regions reach the cutoff, but the
-  formula itself returns short edges wherever curvature is nonzero, so the mesh is
-  fine.
-- **Large $\varepsilon$** (small cutoff): the $-3\,\varepsilon^{2}$ term drives the
-  argument negative over more of the surface, so more regions clamp to the
-  minimum — the mesh is fine again.
-- **In between**, most of the surface sits in the formula regime at moderate edge
-  lengths, giving the coarsest mesh.
-
-In practice, sweep the tolerance for your surface (as above), pick a value near
-the coarse minimum, and set `--minimum`/`--maximum` for the resolution you want.
-The sweep is produced by the
-[`remesh_bunny_tolerance.py` script](#tolerance-study-script).
+In practice, set `--minimum`/`--maximum` for the resolution you want and raise
+`--curvature` until the curved features are resolved.  The sweep is produced by
+the [`remesh_bunny_tolerance.py` script](#curvature-study-script).
 
 ## Adaptive size gradation (`--gradation`)
 
@@ -211,14 +212,14 @@ neighboring triangles.  A small gradation forces a slow, smooth transition, so
 the fine triangles near features spread outward across the surface (many more
 facets); a large gradation allows a rapid transition, keeping the refinement
 localized to the features (fewer facets).  Using the same baseline as above
-(`--minimum 0.002 --maximum 0.040 -n 25 -t 0.02`):
+(`--minimum 0.002 --maximum 0.040 -n 25`):
 
 <details open>
 <summary>The two gradation <code>remesh</code> commands</summary>
 
 ```sh
-automesh remesh -i stanford_bunny.stl -o bunny_adapt_grad_lo.stl adaptive --minimum 0.002 --maximum 0.040 -n 25 -t 0.02 -g 0.1
-automesh remesh -i stanford_bunny.stl -o bunny_adapt_grad_hi.stl adaptive --minimum 0.002 --maximum 0.040 -n 25 -t 0.02 -g 0.9
+automesh remesh -i stanford_bunny.stl -o bunny_adapt_grad_lo.stl adaptive --minimum 0.002 --maximum 0.040 -n 25 -g 0.1
+automesh remesh -i stanford_bunny.stl -o bunny_adapt_grad_hi.stl adaptive --minimum 0.002 --maximum 0.040 -n 25 -g 0.9
 ```
 
 </details>
@@ -234,7 +235,7 @@ automesh remesh -i stanford_bunny.stl -o bunny_adapt_grad_hi.stl adaptive --mini
 | `--size` | uniform | target edge length; smaller → more, smaller triangles |
 | `--iterations` | both | number of passes; more passes are needed to reach a coarse target from a dense input |
 | `--minimum` / `--maximum` | adaptive | bounds on edge length across the surface |
-| `--tolerance` | adaptive | curvature cutoff in the Dunyach formula; facet count is non-monotonic (coarsest at a mid-range value) |
+| `--curvature` | adaptive | edges per radian at the local radius of curvature; larger → more facets on curved regions, alike at any size |
 | `--gradation` | adaptive | rate the edge length may change between neighbors; smaller → more gradual (more facets), larger → sharper (fewer facets) |
 
 ## Figure script
@@ -252,11 +253,11 @@ up-axis so it stands upright).
 
 </details>
 
-## Tolerance study script
+## Curvature study script
 
-The [tolerance sweep](#adaptive-curvature-tolerance---tolerance) plot is produced
-by the following script, which remeshes the bunny at several `--tolerance` values
-and records the facet count:
+The [curvature sweep](#adaptive-curvature---curvature) plot is produced by the
+following script, which remeshes the bunny at several `--curvature` values and
+records the facet count:
 
 <details>
 <summary><code>remesh_bunny_tolerance.py</code></summary>

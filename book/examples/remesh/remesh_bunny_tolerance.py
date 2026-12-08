@@ -1,13 +1,11 @@
 r"""This module, remesh_bunny_tolerance.py, studies how the adaptive
-`--tolerance` affects the facet count of the remeshed Stanford bunny.
+`--curvature` affects the facet count of the remeshed Stanford bunny.
 
-The adaptive edge length follows the Dunyach formula
-``L = sqrt(6 * tolerance / curvature - 3 * tolerance**2)`` clamped to
-``[minimum, maximum]``.  Because of the ``- 3 * tolerance**2`` term, the facet
-count is *non-monotonic* in the tolerance: very small and very large tolerances
-both refine the mesh, with the coarsest result in between.  This script sweeps
-the tolerance at fixed ``--minimum``/``--maximum``/``--iterations`` and plots the
-resulting facet count.
+`--curvature` is the number of edges per radian at the local radius of
+curvature, so the adaptive edge length is ``L = 1 / (curvature * kappa)`` for
+local surface curvature ``kappa``, clamped to ``[minimum, maximum]``.  More edges
+per radian refine curved regions more.  This script sweeps it at fixed
+``--minimum``/``--maximum``/``--iterations`` and plots the resulting facet count.
 
 Example
 -------
@@ -31,7 +29,7 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 
-TOLERANCES = [0.0002, 0.0005, 0.001, 0.002, 0.004, 0.008, 0.02, 0.05]
+CURVATURES = [1, 2, 3, 5, 8, 13, 20, 32]
 MINIMUM, MAXIMUM, ITERATIONS = 0.002, 0.040, 25
 FACECOLOR = "lightblue"
 EDGECOLOR = "navy"
@@ -63,33 +61,42 @@ def main() -> None:
     source = here / "stanford_bunny.stl"
     automesh = automesh_binary()
     counts = []
-    print(f"{'tolerance':>10} {'facets':>8}")
+    print(f"{'curvature':>10} {'facets':>8}")
     with tempfile.TemporaryDirectory() as tmp:
-        for tol in TOLERANCES:
+        for curvature in CURVATURES:
             out = Path(tmp) / "t.stl"
             subprocess.run(
-                [automesh, "remesh", "-i", str(source), "-o", str(out),
-                 "adaptive", "--minimum", str(MINIMUM), "--maximum", str(MAXIMUM),
-                 "-n", str(ITERATIONS), "-t", str(tol)],
-                check=True, capture_output=True,
+                [
+                    automesh,
+                    "remesh",
+                    "-i",
+                    str(source),
+                    "-o",
+                    str(out),
+                    "adaptive",
+                    "--minimum",
+                    str(MINIMUM),
+                    "--maximum",
+                    str(MAXIMUM),
+                    "-n",
+                    str(ITERATIONS),
+                    "-c",
+                    str(curvature),
+                ],
+                check=True,
+                capture_output=True,
             )
             n = facet_count(out)
             counts.append(n)
-            print(f"{tol:>10} {n:>8}")
+            print(f"{curvature:>10} {n:>8}")
 
-    coarsest = TOLERANCES[counts.index(min(counts))]
     fig, ax = plt.subplots(figsize=(6, 4))
-    ax.plot(TOLERANCES, counts, "o-", color=EDGECOLOR, markerfacecolor=FACECOLOR)
+    ax.plot(CURVATURES, counts, "o-", color=EDGECOLOR, markerfacecolor=FACECOLOR)
     ax.set_xscale("log")
     ax.set_yscale("log")
-    ax.set_xlabel("--tolerance")
+    ax.set_xlabel("--curvature (edges per radian)")
     ax.set_ylabel("facets")
-    ax.set_title("Bunny facet count vs. adaptive tolerance")
-    ax.axvline(
-        coarsest, color="crimson", linestyle="--", linewidth=1.0,
-        label=f"coarsest near {coarsest}",
-    )
-    ax.legend()
+    ax.set_title("Bunny facet count vs. adaptive curvature")
     ax.grid(True, which="both", alpha=0.3)
     png = here / "bunny_tolerance.png"
     fig.savefig(png, dpi=150, bbox_inches="tight")
