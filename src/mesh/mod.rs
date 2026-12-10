@@ -433,9 +433,9 @@ fn hexahedralize(args: MeshArgs, quiet: bool) -> Result<(), ErrorWrapper> {
     );
     time = Instant::now();
     let mesh = if let Some(threshold) = args.pyramids {
-        mesh.buffer_targeted(&tessellation, fitting, threshold)?
+        mesh.buffer_hexes_targeted(&tessellation, fitting, threshold)?
     } else {
-        mesh.buffer(&tessellation, fitting)?
+        mesh.buffer_hexes(&tessellation, fitting)?
     };
     let mesh = scaled(
         mesh,
