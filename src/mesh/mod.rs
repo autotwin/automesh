@@ -14,7 +14,7 @@ use conspire::{
             Class, Connectivities, Connectivity, Fitting, Interfaces, Mesh, Tessellation,
             Watertight,
         },
-        ntree::{Balance, Balancing, CurvatureSizing, Dualization, Octree, Pairing},
+        ntree::{Balance, Balancing, CurvatureSizing, Dualization, Octree, Pairing, Tolerance},
         segmentation::Segmentation,
     },
     math::{Tensor, TensorVec},
@@ -27,6 +27,11 @@ const ROOT_MARGIN: f64 = 0.25;
 
 /// The margin for an octree that is cut, where the cells on the faces of its root must be outside.
 const CUT_MARGIN: &str = "2.25";
+
+/// The curvature tolerance for `edges` per radian, where zero disables curvature sizing.
+fn curvature_tolerance(edges: f64) -> Option<Tolerance> {
+    (edges > 0.0).then(|| relative(edges))
+}
 
 #[derive(Subcommand)]
 pub enum MeshSubcommand {
@@ -150,7 +155,7 @@ pub struct MeshArgs {
     #[arg(long, short = 'u', value_name = "SPACING")]
     pub uniform: Option<f64>,
 
-    /// Edges per radian at the local radius of curvature
+    /// Edges per radian at the local radius of curvature, or 0 to disable
     #[arg(default_value_t = ADAPTIVE_DEFAULT_CURVATURE, long, short = 'c', value_name = "EDGES")]
     pub curvature: f64,
 
@@ -450,7 +455,7 @@ fn hexahedralize(args: MeshArgs, quiet: bool) -> Result<(), ErrorWrapper> {
             &tessellation,
             args.scale,
             CurvatureSizing {
-                tolerance: Some(relative(args.curvature)),
+                tolerance: curvature_tolerance(args.curvature),
                 ..Default::default()
             },
             args.margin,
@@ -529,7 +534,7 @@ fn tetrahedralize(args: MeshArgs, quiet: bool) -> Result<(), ErrorWrapper> {
             Balancing::Strong(1),
             Pairing::None,
             args.scale,
-            Some(relative(args.curvature)),
+            curvature_tolerance(args.curvature),
             args.margin,
         )?
     };
@@ -607,7 +612,7 @@ fn cut(args: MeshArgs, element: &Element, quiet: bool) -> Result<(), ErrorWrappe
         } else {
             Balancing::Strong(args.levels)
         };
-        let tolerance = Some(relative(args.curvature));
+        let tolerance = curvature_tolerance(args.curvature);
         if polyhedral {
             tessellation.octree_background(balancing, args.scale, tolerance, args.margin)
         } else {
