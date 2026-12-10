@@ -132,7 +132,7 @@ fn mesh_hexdom_to_vtu() {
     assert_nonempty(&output);
 }
 
-/// Size of the vtu a cut path writes for the sphere, with an optional `--curvature`.
+/// Size of the vtu a mesh path writes for the sphere, with an optional `--curvature`.
 fn cut_size(element: &str, curvature: Option<&str>) -> u64 {
     let (input, output) = (sphere(), out("vtu"));
     let mut args = vec![
@@ -162,6 +162,13 @@ fn mesh_hexdom_curvature_refines() {
 #[test]
 fn mesh_poly_curvature_refines() {
     assert!(cut_size("poly", Some("10")) > cut_size("poly", None));
+}
+
+#[test]
+fn mesh_zero_curvature_disables() {
+    for element in ["hex", "hexdom", "poly", "tet"] {
+        assert!(cut_size(element, Some("0")) < cut_size(element, None));
+    }
 }
 
 #[test]

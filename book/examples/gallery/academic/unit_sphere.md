@@ -641,15 +641,15 @@ remeshed surface.  Its longest edge is 0.134, against 0.155.
 `automesh mesh hex`'s adaptive octree combines two refinement signals:
 
 1. **curvature-driven sizing**, set by the number of edges per radian at the
-   local radius of curvature (`--curvature`, 5 by default), and
+   local radius of curvature (`--curvature`, 5 by default and off at 0), and
 2. **local-thickness sizing**, from the shape diameter function of
    Shapira, Shamir, and Cohen-Or.[^Shapira2008]
 
 The results on this page were made while curvature-driven sizing was off by
 default, and no script on this page passes `--curvature`, so **local thickness
 alone** (not curvature) set the octree's refinement target.  They have not
-yet been regenerated with curvature on by default.  A small `--curvature`, such
-as 0.5, leaves the sizing to local thickness again.
+yet been regenerated with curvature on by default.  Passing `--curvature 0`
+turns it off, leaving the sizing to local thickness again.
 
 Taubin smoothing raised the Minimum Scaled Jacobian of the marching cubes
 meshes, from 0.161 to 0.613 for the uniform mesh and from 0.086 to 0.564 for the
