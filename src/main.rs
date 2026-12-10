@@ -220,7 +220,7 @@ enum Commands {
 
 fn main() -> Result<(), ErrorWrapper> {
     let time = Instant::now();
-    let args = Args::from_arg_matches(&mesh::input_help(Args::command()).get_matches())
+    let args = Args::from_arg_matches(&mesh::per_subcommand(Args::command()).get_matches())
         .unwrap_or_else(|error| error.exit());
     let quiet = args.quiet;
     if let Some(path) = &args.log {

@@ -23,7 +23,7 @@ use std::{collections::HashSet, path::Path, time::Instant};
 const ROOT_MARGIN: f64 = 0.25;
 
 /// The margin for an octree that is cut, where the cells on the faces of its root must be outside.
-const CUT_MARGIN: f64 = 2.25;
+const CUT_MARGIN: &str = "2.25";
 
 #[derive(Subcommand)]
 pub enum MeshSubcommand {
@@ -39,9 +39,15 @@ pub enum MeshSubcommand {
     Tri(MeshArgs),
 }
 
-/// Narrows the input help, shared by the mesh subcommands, to the inputs each one accepts.
-pub fn input_help(command: Command) -> Command {
+/// Adapts the arguments shared by the mesh subcommands to each one: the inputs it accepts,
+/// and a larger default margin for those that cut.
+pub fn per_subcommand(command: Command) -> Command {
     command.mut_subcommand("mesh", |mesh| {
+        let mesh = ["hexdom", "poly"].into_iter().fold(mesh, |mesh, name| {
+            mesh.mut_subcommand(name, |subcommand| {
+                subcommand.mut_arg("margin", |margin| margin.default_value(CUT_MARGIN))
+            })
+        });
         ["hexdom", "poly", "tet"]
             .into_iter()
             .fold(mesh, |mesh, name| {
@@ -132,6 +138,10 @@ pub struct MeshArgs {
     /// Octree refinement scale for dualizing a tessellation (stl) input
     #[arg(long, default_value_t = 5.0, short = 's', value_name = "SCALE")]
     pub scale: f64,
+
+    /// Padding of the octree root, as a fraction of the largest extent (stl)
+    #[arg(long, default_value_t = ROOT_MARGIN, value_name = "FRACTION")]
+    pub margin: f64,
 
     /// Uniform mesh of the given element size instead of an octree (stl)
     #[arg(long, short = 'u', value_name = "SPACING")]
@@ -403,7 +413,7 @@ fn hexahedralize(args: MeshArgs, quiet: bool) -> Result<(), ErrorWrapper> {
                 tolerance: Some(relative(args.curvature)),
                 ..Default::default()
             },
-            ROOT_MARGIN,
+            args.margin,
         )?;
         octree.equilibrate(balancing, Pairing::Regular)?;
         octree.dualize()
@@ -478,7 +488,7 @@ fn tetrahedralize(args: MeshArgs, quiet: bool) -> Result<(), ErrorWrapper> {
             Pairing::None,
             args.scale,
             Some(relative(args.curvature)),
-            ROOT_MARGIN,
+            args.margin,
         )?
     };
     tessellation.trim(&mut mesh)?;
@@ -553,9 +563,9 @@ fn cut(args: MeshArgs, element: &Element, quiet: bool) -> Result<(), ErrorWrappe
         };
         let tolerance = Some(relative(args.curvature));
         if polyhedral {
-            tessellation.octree_background(balancing, args.scale, tolerance, CUT_MARGIN)
+            tessellation.octree_background(balancing, args.scale, tolerance, args.margin)
         } else {
-            tessellation.dual_background(balancing, args.scale, tolerance, CUT_MARGIN)
+            tessellation.dual_background(balancing, args.scale, tolerance, args.margin)
         }
     }?;
     let (elements, nodes) = retained(&background, &classes);

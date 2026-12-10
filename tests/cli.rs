@@ -1065,3 +1065,26 @@ fn mesh_help_names_the_inputs_each_mode_accepts() {
     assert!(tri.contains("Segmentation (npy | spn) input file"));
     assert!(!tri.contains("tessellation"));
 }
+
+#[test]
+fn help_gives_the_commands_that_cut_a_larger_default_margin() {
+    for (element, default) in [
+        ("hex", "0.25"),
+        ("tet", "0.25"),
+        ("hexdom", "2.25"),
+        ("poly", "2.25"),
+    ] {
+        let text = help(&["mesh", element]);
+        let start = text.find("--margin <FRACTION>").expect("no margin option");
+        let rest = &text[start..];
+        let value = rest.split("[default: ").nth(1).expect("no default");
+        assert_eq!(value.split(']').next(), Some(default), "mesh {element}");
+    }
+}
+
+#[test]
+fn mesh_stl_rejects_a_margin_of_zero() {
+    for element in ["hex", "tet", "hexdom", "poly"] {
+        assert_stl_rejects(element, &["--margin", "0"]);
+    }
+}
