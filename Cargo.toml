@@ -14,7 +14,7 @@ version = "0.5.2"
 
 [dependencies]
 clap = { version = "=4.6.10", features = ["derive"] }
-conspire = { git = "https://github.com/mrbuche/conspire", branch = "worktree-angular-tolerance", features = ["geometry"] }
+conspire = { git = "https://github.com/mrbuche/conspire", branch = "worktree-octree-lattice-anchor", features = ["geometry"] }
 
 [package.metadata.docs.rs]
 rustdoc-args = ["--html-in-header", "docs/katex.html"]

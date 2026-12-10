@@ -19,6 +19,12 @@ use conspire::{
 };
 use std::{collections::HashSet, path::Path, time::Instant};
 
+/// How much larger than the tessellation the root of an octree is, as a fraction of its extent.
+const ROOT_MARGIN: f64 = 0.25;
+
+/// The margin for an octree that is cut, where the cells on the faces of its root must be outside.
+const CUT_MARGIN: f64 = 2.25;
+
 #[derive(Subcommand)]
 pub enum MeshSubcommand {
     /// Creates an all-hexahedral mesh from a segmentation or tessellation
@@ -397,7 +403,7 @@ fn hexahedralize(args: MeshArgs, quiet: bool) -> Result<(), ErrorWrapper> {
                 tolerance: Some(relative(args.curvature)),
                 ..Default::default()
             },
-            0,
+            ROOT_MARGIN,
         )?;
         octree.equilibrate(balancing, Pairing::Regular)?;
         octree.dualize()
@@ -472,6 +478,7 @@ fn tetrahedralize(args: MeshArgs, quiet: bool) -> Result<(), ErrorWrapper> {
             Pairing::None,
             args.scale,
             Some(relative(args.curvature)),
+            ROOT_MARGIN,
         )?
     };
     tessellation.trim(&mut mesh)?;
@@ -546,9 +553,9 @@ fn cut(args: MeshArgs, element: &Element, quiet: bool) -> Result<(), ErrorWrappe
         };
         let tolerance = Some(relative(args.curvature));
         if polyhedral {
-            tessellation.octree_background(balancing, args.scale, tolerance)
+            tessellation.octree_background(balancing, args.scale, tolerance, CUT_MARGIN)
         } else {
-            tessellation.dual_background(balancing, args.scale, tolerance)
+            tessellation.dual_background(balancing, args.scale, tolerance, CUT_MARGIN)
         }
     }?;
     let (elements, nodes) = retained(&background, &classes);
