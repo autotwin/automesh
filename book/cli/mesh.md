@@ -10,7 +10,9 @@ into hexahedra by octree dualization.  For a tessellation, `--uniform
 <SPACING>` replaces the octree with a uniform lattice of cubes of the given
 edge length, trimmed to the surface and buffered onto it exactly as the dual
 is; the background is then ungraded, so `--scale`, `--margin`, `--curvature`,
-`--weak` and `--levels` no longer apply.  An optional `smooth` subcommand can
+`--weak` and `--levels` no longer apply.  `--layers <NUM>` buffers a
+tessellation with that many layers of elements instead of one; their
+thickness is left to the fit, and `--pyramids` needs a single layer.  An optional `smooth` subcommand can
 be chained directly onto `mesh hex`.  A further `remesh` subcommand can also
 be chained after `smooth` — `automesh mesh hex smooth remesh --help`
 succeeds, so the command line accepts it — but running it always fails.
@@ -24,7 +26,8 @@ must be an `stl` file.  A segmentation input is rejected.  The command builds
 a tetrahedral background, six tetrahedra per cell of an octree fitted to the
 surface.  `--uniform <SPACING>` replaces the octree with a uniform lattice.
 The command then trims the background to the surface and buffers it onto the
-surface with a prism layer and a fit.  An optional `smooth` subcommand can be
+surface with a prism layer and a fit, or with as many layers as `--layers
+<NUM>` asks for.  An optional `smooth` subcommand can be
 chained directly onto `mesh tet`.  A further `remesh` subcommand parses but
 always fails, with `connectivity contains a non-triangular block`, for the
 same reason as `mesh hex smooth remesh`.

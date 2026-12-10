@@ -361,6 +361,65 @@ fn mesh_hex_adaptive_pyramids_to_vtu() {
     assert_nonempty(&output);
 }
 
+/// The number of elements and of element blocks of a sphere meshed with `layers` layers.
+fn layered_sphere(element: &str, layers: &str) -> (usize, usize) {
+    let output = out("inp");
+    run(&[
+        "mesh",
+        element,
+        "-i",
+        sphere().to_str().unwrap(),
+        "-o",
+        output.to_str().unwrap(),
+        "--uniform",
+        "0.2",
+        "--layers",
+        layers,
+    ]);
+    let text = std::fs::read_to_string(&output).expect("output file was not created");
+    let (mut elements, mut blocks, mut reading) = (0, 0, false);
+    for line in text.lines() {
+        if line.starts_with('*') {
+            reading = line.starts_with("*Element,");
+            blocks += usize::from(reading);
+        } else if reading {
+            elements += 1;
+        }
+    }
+    (elements, blocks)
+}
+
+#[test]
+fn mesh_stl_adds_the_same_number_of_elements_with_each_layer() {
+    for element in ["hex", "tet"] {
+        let [one, two, three] = ["1", "2", "3"].map(|layers| layered_sphere(element, layers));
+        assert!(two.0 > one.0, "{element}");
+        assert_eq!(three.0 - two.0, two.0 - one.0, "{element}");
+        assert_eq!([one.1, two.1, three.1], [1; 3], "{element}");
+    }
+}
+
+#[test]
+fn mesh_stl_rejects_layers_where_they_do_not_apply() {
+    for element in ["hex", "tet"] {
+        assert_stl_rejects(element, &["--layers", "0"]);
+    }
+    for element in ["hexdom", "poly"] {
+        assert_stl_rejects(element, &["--layers", "2"]);
+    }
+    assert_stl_rejects("hex", &["--layers", "2", "--pyramids", "0.3"]);
+    let output = out("vtu");
+    let status = Command::new(BIN)
+        .args(["mesh", "hex", "--layers", "2", "-i"])
+        .arg(input("letter_f_3d.npy"))
+        .arg("-o")
+        .arg(&output)
+        .arg("--quiet")
+        .status()
+        .expect("failed to spawn automesh");
+    assert!(!status.success(), "a segmentation accepted --layers");
+}
+
 #[test]
 fn mesh_hexdom_uniform_to_vtu() {
     let output = out("vtu");

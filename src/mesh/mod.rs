@@ -10,14 +10,17 @@ use conspire::{
     geometry::{
         Coordinate, Coordinates,
         grid::{Gradient, MarchingCubes, Voxels},
-        mesh::{Class, Connectivity, Fitting, Mesh, Tessellation, Watertight},
+        mesh::{
+            Class, Connectivities, Connectivity, Fitting, Interfaces, Mesh, Tessellation,
+            Watertight,
+        },
         ntree::{Balance, Balancing, CurvatureSizing, Dualization, Octree, Pairing},
         segmentation::Segmentation,
     },
     math::{Tensor, TensorVec},
     units::Length,
 };
-use std::{collections::HashSet, path::Path, time::Instant};
+use std::{collections::HashSet, num::NonZeroUsize, path::Path, time::Instant};
 
 /// How much larger than the tessellation the root of an octree is, as a fraction of its extent.
 const ROOT_MARGIN: f64 = 0.25;
@@ -159,6 +162,10 @@ pub struct MeshArgs {
     #[arg(action, long)]
     pub snap: bool,
 
+    /// Layers of elements at the boundary, of a tessellation (stl) input (hex | tet)
+    #[arg(long, default_value = "1", value_name = "NUM")]
+    pub layers: NonZeroUsize,
+
     /// Replaces shell hexahedra below this minimum scaled Jacobian along
     /// features with pyramids and refits, snapping both fits under --snap
     /// [default: disabled]
@@ -268,6 +275,16 @@ fn reject_ignored(args: &MeshArgs, element: &Element) -> Result<(), ErrorWrapper
             "Tetrahedra require strong balancing, so --weak applies to mesh hex, hexdom, and poly only",
         ));
     }
+    if matches!(element, Element::HexDominant | Element::Polyhedra) && args.layers.get() > 1 {
+        return Err(ErrorWrapper::from(
+            "Only buffered meshes have layers, so --layers applies to mesh hex and tet only",
+        ));
+    }
+    if args.pyramids.is_some() && args.layers.get() > 1 {
+        return Err(ErrorWrapper::from(
+            "Pyramids replace the hexahedra of a single layer, so --pyramids needs --layers 1",
+        ));
+    }
     Ok(())
 }
 
@@ -289,6 +306,11 @@ pub fn mesh(element: Element, args: MeshArgs, quiet: bool) -> Result<(), ErrorWr
     if args.uniform.is_some() {
         return Err(ErrorWrapper::from(
             "Uniform lattice meshing applies to tessellation (stl) inputs only",
+        ));
+    }
+    if args.layers.get() > 1 {
+        return Err(ErrorWrapper::from(
+            "Boundary layers apply to tessellation (stl) inputs only",
         ));
     }
     let voxels = read_voxels(&args, quiet)?;
@@ -370,6 +392,24 @@ fn read_watertight(input: &str) -> Result<Watertight, ErrorWrapper> {
     })
 }
 
+/// Buffers a trimmed background with several layers of elements, by conforming it to the
+/// tessellation as its only material. The block is left unlabeled, as the buffers leave it.
+fn buffer_layers(
+    mesh: Mesh<3>,
+    tessellation: Watertight,
+    fitting: Fitting,
+    layers: usize,
+) -> Result<Mesh<3>, ErrorWrapper> {
+    let (connectivities, coordinates): (Connectivities, Coordinates<3>) = mesh.into();
+    let mut mesh = Mesh::from((
+        Connectivities::from((connectivities.into_blocks(), vec![0])),
+        coordinates,
+    ));
+    mesh.conform_layers(&Interfaces::new(vec![tessellation])?, fitting, layers)?;
+    let (connectivities, coordinates): (Connectivities, Coordinates<3>) = mesh.into();
+    Ok((connectivities.into_blocks(), coordinates).into())
+}
+
 /// Meshes a tessellation (stl) input into an all-hexahedral mesh.
 ///
 /// A background mesh of the enclosed volume is built first — the dual of an
@@ -432,7 +472,9 @@ fn hexahedralize(args: MeshArgs, quiet: bool) -> Result<(), ErrorWrapper> {
         "   \x1b[1;96mBuffering\x1b[0m hexahedra onto geometry"
     );
     time = Instant::now();
-    let mesh = if let Some(threshold) = args.pyramids {
+    let mesh = if args.layers.get() > 1 {
+        buffer_layers(mesh, tessellation, fitting, args.layers.get())?
+    } else if let Some(threshold) = args.pyramids {
         mesh.buffer_hexes_targeted(&tessellation, fitting, threshold)?
     } else {
         mesh.buffer_hexes(&tessellation, fitting)?
@@ -505,7 +547,11 @@ fn tetrahedralize(args: MeshArgs, quiet: bool) -> Result<(), ErrorWrapper> {
         "   \x1b[1;96mBuffering\x1b[0m tetrahedra onto geometry"
     );
     time = Instant::now();
-    let mesh = mesh.buffer_tets(&tessellation, fitting)?;
+    let mesh = if args.layers.get() > 1 {
+        buffer_layers(mesh, tessellation, fitting, args.layers.get())?
+    } else {
+        mesh.buffer_tets(&tessellation, fitting)?
+    };
     let mesh = scaled(
         mesh,
         [args.xscale, args.yscale, args.zscale],
