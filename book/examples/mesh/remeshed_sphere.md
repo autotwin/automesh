@@ -71,16 +71,21 @@ natural element size baked into the input, so `--scale` matters — and its
 effect on element quality is **not monotonic**.  Sweeping it, and checking
 the minimum scaled Jacobian with [metrics](../../cli/metrics.md), gives:
 
+> These counts and the quality below were measured while curvature-driven
+> sizing was off by default.  At the default of 5 edges per radian the sphere is
+> also refined for curvature, so they will differ.  They have not yet been
+> regenerated.
+
 | `--scale` | elements | min scaled Jacobian | mean scaled Jacobian |
 | :---: | ---: | ---: | ---: |
-| 3 (default) | 7 | — | — |
+| 3 | 7 | — | — |
 | 6 | 183 | `0.058` | `0.633` |
 | 7 | 235 | `0.058` | `0.728` |
 | **8** | **393** | **`0.280`** | **`0.766`** |
 | 9 | 551 | `0.009` | `0.783` |
 | 10 | 804 | `-0.165` | `0.772` |
 
-At the default `--scale 3`, the octree barely subdivides this small
+At `--scale 3`, the octree barely subdivides this small
 (radius ≈ 1) bounding box, giving just 7 elements — far too coarse for a
 sphere.  Increasing `--scale` refines the mesh, but pushing it too far is
 counterproductive: at `--scale 9` the worst element drops back toward zero,

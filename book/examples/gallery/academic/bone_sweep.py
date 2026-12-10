@@ -8,15 +8,14 @@ compare directly with the reference.  `automesh` writes its own quality CSV
 for each mesh, through `--metrics`.
 
 Lengths below are in the frame of the reference.  The script converts the
-uniform spacing and the curvature tolerance to the units of the STL, which are
-smaller by the factor SCALE.  The octree scale is a pure number and needs no
-conversion.
+uniform spacing to the units of the STL, which are smaller by the factor SCALE.
+The octree scale and the curvature are pure numbers and need no conversion.
 
 The sweeps cover these levers.
 
     octree     the octree refinement scale, --scale
     balance    weak or strong balancing, and soft or snapped fit
-    tolerance  the curvature tolerance, --tolerance
+    curvature  edges per radian at the local radius of curvature, --curvature
     uniform    a uniform lattice of a given spacing, --uniform
     smooth     Taubin or Laplace smoothing, with and without --hierarchical
 
@@ -97,12 +96,12 @@ def runs_build():
                 )
             )
     for scale in (5, 6, 7):
-        for tolerance in (1, 0.3, 0.1, 0.03, 0.01):
+        for curvature in (1, 2, 5, 10, 20):
             runs.append(
                 (
-                    "tolerance",
-                    f"scale {scale}, tolerance {tolerance}",
-                    ["--scale", str(scale), "--tolerance", native(length=tolerance)],
+                    "curvature",
+                    f"scale {scale}, curvature {curvature}",
+                    ["--scale", str(scale), "--curvature", str(curvature)],
                 )
             )
     for spacing in (1.2, 1.3, 1.4, 1.5, 1.6, 1.65, 1.7, 1.8, 1.9, 2.0, 2.2):

@@ -280,6 +280,11 @@ close to the size of the reference.  The `--metrics` option writes the
 quality of every element, in the same four measures as before.  These
 numbers come from `automesh` 0.4.7.
 
+> Curvature-driven sizing was off by default then.  It is now on, at 5 edges
+> per radian, so the octree command also refines for curvature and its numbers
+> will differ.  The uniform lattice is unaffected.  They have not yet been
+> regenerated.
+
 ### Comparison
 
 | | Tong 2024 | `automesh` uniform lattice | `automesh` adaptive octree |
@@ -415,11 +420,16 @@ whole sweep took under two minutes, about 1 minute and 48 seconds, with four
 runs in parallel.  No configuration without smoothing raises the worst element
 above 0.31.
 
+> The sweep was run while curvature-driven sizing was off by default.  Runs that
+> do not pass `--curvature` now also refine at 5 edges per radian, so their
+> numbers will differ, except on the uniform lattice.  It has not yet been
+> rerun.
+
 | lever | runs | result |
 | --- | ---: | --- |
 | octree scale, 4 to 10 | 6 | worst element 0.19 to 0.30, with 10% to 13% of elements below 0.6 |
 | weak or strong balancing, soft or snapped fit | 4 | worst element 0.298 to 0.305 |
-| curvature tolerance | 15 | 4,413 to 181,175 elements, and the worst element still 0.19 to 0.30 |
+| curvature, 1 to 20 edges per radian | 15 | not yet rerun with `--curvature`; with the earlier absolute tolerance, 4,413 to 181,175 elements, and the worst element still 0.19 to 0.30 |
 | uniform spacing, 1.2 to 2.2 | 11 | worst element 0.16 to 0.29, with 1.5% to 5.2% of elements below 0.6 |
 | smoothing, lattice case | 10 | worst element up to 0.36, but 3.8% to 12.7% of elements fall below 0.6, and the volume changes by 1% to 49% |
 | smoothing, octree case | 10 | worst element falls to 0.14 or below, five runs invert an element, and the volume changes by 1% to 54% |
@@ -437,9 +447,9 @@ worst element, but they raise the number of elements below 0.6.
 
 Run them from a directory that holds `bone_tri_cleaned.stl`.  The frame options
 are the same for every run, so they sit in an array.  The array works in bash
-and in zsh.  The distances `--uniform` and `--tolerance` are in the units of
-the STL, which are 105.5645168 times smaller than the frame of the reference.
-`bone_sweep.py` converts them from the frame.
+and in zsh.  The distance `--uniform` is in the units of the STL, which are
+105.5645168 times smaller than the frame of the reference.  `bone_sweep.py`
+converts it from the frame.  `--curvature` is a count and needs no conversion.
 
 ```sh
 FRAME=(--xscale 105.5645168 --yscale 105.5645168 --zscale 105.5645168
@@ -465,36 +475,36 @@ automesh mesh hex -i bone_tri_cleaned.stl -o run08.vtu --scale 7 "${FRAME[@]}" -
 automesh mesh hex -i bone_tri_cleaned.stl -o run09.vtu --scale 7 --snap --weak "${FRAME[@]}" --metrics run09.csv
 # 10. balance: scale 7, snap, strong
 automesh mesh hex -i bone_tri_cleaned.stl -o run10.vtu --scale 7 --snap "${FRAME[@]}" --metrics run10.csv
-# 11. tolerance: scale 5, tolerance 1
-automesh mesh hex -i bone_tri_cleaned.stl -o run11.vtu --scale 5 --tolerance 0.00947288 "${FRAME[@]}" --metrics run11.csv
-# 12. tolerance: scale 5, tolerance 0.3
-automesh mesh hex -i bone_tri_cleaned.stl -o run12.vtu --scale 5 --tolerance 0.00284186 "${FRAME[@]}" --metrics run12.csv
-# 13. tolerance: scale 5, tolerance 0.1
-automesh mesh hex -i bone_tri_cleaned.stl -o run13.vtu --scale 5 --tolerance 0.00094729 "${FRAME[@]}" --metrics run13.csv
-# 14. tolerance: scale 5, tolerance 0.03
-automesh mesh hex -i bone_tri_cleaned.stl -o run14.vtu --scale 5 --tolerance 0.00028419 "${FRAME[@]}" --metrics run14.csv
-# 15. tolerance: scale 5, tolerance 0.01
-automesh mesh hex -i bone_tri_cleaned.stl -o run15.vtu --scale 5 --tolerance 0.00009473 "${FRAME[@]}" --metrics run15.csv
-# 16. tolerance: scale 6, tolerance 1
-automesh mesh hex -i bone_tri_cleaned.stl -o run16.vtu --scale 6 --tolerance 0.00947288 "${FRAME[@]}" --metrics run16.csv
-# 17. tolerance: scale 6, tolerance 0.3
-automesh mesh hex -i bone_tri_cleaned.stl -o run17.vtu --scale 6 --tolerance 0.00284186 "${FRAME[@]}" --metrics run17.csv
-# 18. tolerance: scale 6, tolerance 0.1
-automesh mesh hex -i bone_tri_cleaned.stl -o run18.vtu --scale 6 --tolerance 0.00094729 "${FRAME[@]}" --metrics run18.csv
-# 19. tolerance: scale 6, tolerance 0.03
-automesh mesh hex -i bone_tri_cleaned.stl -o run19.vtu --scale 6 --tolerance 0.00028419 "${FRAME[@]}" --metrics run19.csv
-# 20. tolerance: scale 6, tolerance 0.01
-automesh mesh hex -i bone_tri_cleaned.stl -o run20.vtu --scale 6 --tolerance 0.00009473 "${FRAME[@]}" --metrics run20.csv
-# 21. tolerance: scale 7, tolerance 1
-automesh mesh hex -i bone_tri_cleaned.stl -o run21.vtu --scale 7 --tolerance 0.00947288 "${FRAME[@]}" --metrics run21.csv
-# 22. tolerance: scale 7, tolerance 0.3
-automesh mesh hex -i bone_tri_cleaned.stl -o run22.vtu --scale 7 --tolerance 0.00284186 "${FRAME[@]}" --metrics run22.csv
-# 23. tolerance: scale 7, tolerance 0.1
-automesh mesh hex -i bone_tri_cleaned.stl -o run23.vtu --scale 7 --tolerance 0.00094729 "${FRAME[@]}" --metrics run23.csv
-# 24. tolerance: scale 7, tolerance 0.03
-automesh mesh hex -i bone_tri_cleaned.stl -o run24.vtu --scale 7 --tolerance 0.00028419 "${FRAME[@]}" --metrics run24.csv
-# 25. tolerance: scale 7, tolerance 0.01
-automesh mesh hex -i bone_tri_cleaned.stl -o run25.vtu --scale 7 --tolerance 0.00009473 "${FRAME[@]}" --metrics run25.csv
+# 11. curvature: scale 5, curvature 1
+automesh mesh hex -i bone_tri_cleaned.stl -o run11.vtu --scale 5 --curvature 1 "${FRAME[@]}" --metrics run11.csv
+# 12. curvature: scale 5, curvature 2
+automesh mesh hex -i bone_tri_cleaned.stl -o run12.vtu --scale 5 --curvature 2 "${FRAME[@]}" --metrics run12.csv
+# 13. curvature: scale 5, curvature 5
+automesh mesh hex -i bone_tri_cleaned.stl -o run13.vtu --scale 5 --curvature 5 "${FRAME[@]}" --metrics run13.csv
+# 14. curvature: scale 5, curvature 10
+automesh mesh hex -i bone_tri_cleaned.stl -o run14.vtu --scale 5 --curvature 10 "${FRAME[@]}" --metrics run14.csv
+# 15. curvature: scale 5, curvature 20
+automesh mesh hex -i bone_tri_cleaned.stl -o run15.vtu --scale 5 --curvature 20 "${FRAME[@]}" --metrics run15.csv
+# 16. curvature: scale 6, curvature 1
+automesh mesh hex -i bone_tri_cleaned.stl -o run16.vtu --scale 6 --curvature 1 "${FRAME[@]}" --metrics run16.csv
+# 17. curvature: scale 6, curvature 2
+automesh mesh hex -i bone_tri_cleaned.stl -o run17.vtu --scale 6 --curvature 2 "${FRAME[@]}" --metrics run17.csv
+# 18. curvature: scale 6, curvature 5
+automesh mesh hex -i bone_tri_cleaned.stl -o run18.vtu --scale 6 --curvature 5 "${FRAME[@]}" --metrics run18.csv
+# 19. curvature: scale 6, curvature 10
+automesh mesh hex -i bone_tri_cleaned.stl -o run19.vtu --scale 6 --curvature 10 "${FRAME[@]}" --metrics run19.csv
+# 20. curvature: scale 6, curvature 20
+automesh mesh hex -i bone_tri_cleaned.stl -o run20.vtu --scale 6 --curvature 20 "${FRAME[@]}" --metrics run20.csv
+# 21. curvature: scale 7, curvature 1
+automesh mesh hex -i bone_tri_cleaned.stl -o run21.vtu --scale 7 --curvature 1 "${FRAME[@]}" --metrics run21.csv
+# 22. curvature: scale 7, curvature 2
+automesh mesh hex -i bone_tri_cleaned.stl -o run22.vtu --scale 7 --curvature 2 "${FRAME[@]}" --metrics run22.csv
+# 23. curvature: scale 7, curvature 5
+automesh mesh hex -i bone_tri_cleaned.stl -o run23.vtu --scale 7 --curvature 5 "${FRAME[@]}" --metrics run23.csv
+# 24. curvature: scale 7, curvature 10
+automesh mesh hex -i bone_tri_cleaned.stl -o run24.vtu --scale 7 --curvature 10 "${FRAME[@]}" --metrics run24.csv
+# 25. curvature: scale 7, curvature 20
+automesh mesh hex -i bone_tri_cleaned.stl -o run25.vtu --scale 7 --curvature 20 "${FRAME[@]}" --metrics run25.csv
 # 26. uniform: spacing 1.2
 automesh mesh hex -i bone_tri_cleaned.stl -o run26.vtu --uniform 0.01136746 "${FRAME[@]}" --metrics run26.csv
 # 27. uniform: spacing 1.3
@@ -568,7 +578,7 @@ does not match the worst case.  The minimum scaled Jacobian is near 0.3, where
 the reference holds 0.61.  The gap sits in the elements on the boundary.
 
 **What the study shows.**  None of the levers that set the size, the scale, the
-balancing, the fit, the tolerance, or the spacing raises the worst element above
+balancing, the fit, the curvature, or the spacing raises the worst element above
 about 0.31.  Smoothing lifts it to 0.36 at most.  It also costs volume and
 raises the count of elements below 0.6.  These levers change how many elements
 the mesh has.  They do not change how bad the worst boundary elements are.  For

@@ -132,8 +132,8 @@ fn mesh_hexdom_to_vtu() {
     assert_nonempty(&output);
 }
 
-/// Size of the vtu a cut path writes for the sphere, with an optional `--tolerance`.
-fn cut_size(element: &str, tolerance: Option<&str>) -> u64 {
+/// Size of the vtu a mesh path writes for the sphere, with an optional `--curvature`.
+fn cut_size(element: &str, curvature: Option<&str>) -> u64 {
     let (input, output) = (sphere(), out("vtu"));
     let mut args = vec![
         "mesh",
@@ -145,8 +145,8 @@ fn cut_size(element: &str, tolerance: Option<&str>) -> u64 {
         "-s",
         "5",
     ];
-    if let Some(tolerance) = tolerance {
-        args.extend(["-t", tolerance]);
+    if let Some(curvature) = curvature {
+        args.extend(["-c", curvature]);
     }
     run(&args);
     std::fs::metadata(&output)
@@ -155,13 +155,20 @@ fn cut_size(element: &str, tolerance: Option<&str>) -> u64 {
 }
 
 #[test]
-fn mesh_hexdom_tolerance_refines() {
-    assert!(cut_size("hexdom", Some("0.001")) > cut_size("hexdom", None));
+fn mesh_hexdom_curvature_refines() {
+    assert!(cut_size("hexdom", Some("10")) > cut_size("hexdom", None));
 }
 
 #[test]
-fn mesh_poly_tolerance_refines() {
-    assert!(cut_size("poly", Some("0.001")) > cut_size("poly", None));
+fn mesh_poly_curvature_refines() {
+    assert!(cut_size("poly", Some("10")) > cut_size("poly", None));
+}
+
+#[test]
+fn mesh_zero_curvature_disables() {
+    for element in ["hex", "hexdom", "poly", "tet"] {
+        assert!(cut_size(element, Some("0")) < cut_size(element, None));
+    }
 }
 
 #[test]
@@ -176,8 +183,8 @@ fn mesh_tet_to_vtu() {
         output.to_str().unwrap(),
         "-s",
         "5",
-        "-t",
-        "0.1",
+        "-c",
+        "1.3",
     ]);
     assert_nonempty(&output);
 }
@@ -359,6 +366,65 @@ fn mesh_hex_adaptive_pyramids_to_vtu() {
         "0.3",
     ]);
     assert_nonempty(&output);
+}
+
+/// The number of elements and of element blocks of a sphere meshed with `layers` layers.
+fn layered_sphere(element: &str, layers: &str) -> (usize, usize) {
+    let output = out("inp");
+    run(&[
+        "mesh",
+        element,
+        "-i",
+        sphere().to_str().unwrap(),
+        "-o",
+        output.to_str().unwrap(),
+        "--uniform",
+        "0.2",
+        "--layers",
+        layers,
+    ]);
+    let text = std::fs::read_to_string(&output).expect("output file was not created");
+    let (mut elements, mut blocks, mut reading) = (0, 0, false);
+    for line in text.lines() {
+        if line.starts_with('*') {
+            reading = line.starts_with("*Element,");
+            blocks += usize::from(reading);
+        } else if reading {
+            elements += 1;
+        }
+    }
+    (elements, blocks)
+}
+
+#[test]
+fn mesh_stl_adds_the_same_number_of_elements_with_each_layer() {
+    for element in ["hex", "tet"] {
+        let [one, two, three] = ["1", "2", "3"].map(|layers| layered_sphere(element, layers));
+        assert!(two.0 > one.0, "{element}");
+        assert_eq!(three.0 - two.0, two.0 - one.0, "{element}");
+        assert_eq!([one.1, two.1, three.1], [1; 3], "{element}");
+    }
+}
+
+#[test]
+fn mesh_stl_rejects_layers_where_they_do_not_apply() {
+    for element in ["hex", "tet"] {
+        assert_stl_rejects(element, &["--layers", "0"]);
+    }
+    for element in ["hexdom", "poly"] {
+        assert_stl_rejects(element, &["--layers", "2"]);
+    }
+    assert_stl_rejects("hex", &["--layers", "2", "--pyramids", "0.3"]);
+    let output = out("vtu");
+    let status = Command::new(BIN)
+        .args(["mesh", "hex", "--layers", "2", "-i"])
+        .arg(input("letter_f_3d.npy"))
+        .arg("-o")
+        .arg(&output)
+        .arg("--quiet")
+        .status()
+        .expect("failed to spawn automesh");
+    assert!(!status.success(), "a segmentation accepted --layers");
 }
 
 #[test]
@@ -1064,4 +1130,27 @@ fn mesh_help_names_the_inputs_each_mode_accepts() {
     let tri = input_help(&["mesh", "tri"]);
     assert!(tri.contains("Segmentation (npy | spn) input file"));
     assert!(!tri.contains("tessellation"));
+}
+
+#[test]
+fn help_gives_the_commands_that_cut_a_larger_default_margin() {
+    for (element, default) in [
+        ("hex", "0.25"),
+        ("tet", "0.25"),
+        ("hexdom", "2.25"),
+        ("poly", "2.25"),
+    ] {
+        let text = help(&["mesh", element]);
+        let start = text.find("--margin <FRACTION>").expect("no margin option");
+        let rest = &text[start..];
+        let value = rest.split("[default: ").nth(1).expect("no default");
+        assert_eq!(value.split(']').next(), Some(default), "mesh {element}");
+    }
+}
+
+#[test]
+fn mesh_stl_rejects_a_margin_of_zero() {
+    for element in ["hex", "tet", "hexdom", "poly"] {
+        assert_stl_rejects(element, &["--margin", "0"]);
+    }
 }

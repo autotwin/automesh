@@ -2,7 +2,7 @@ use super::{
     ErrorWrapper,
     io::{extension, invalid_input, read_segmentation, write_mesh},
     metrics::write_metrics,
-    remesh::apply_remesh_subcommand,
+    remesh::{ADAPTIVE_DEFAULT_CURVATURE, apply_remesh_subcommand, relative},
     smooth::{MeshSmoothCommands, apply_smoothing_method},
 };
 use clap::{Command, Subcommand};
@@ -10,14 +10,28 @@ use conspire::{
     geometry::{
         Coordinate, Coordinates,
         grid::{Gradient, MarchingCubes, Voxels},
-        mesh::{Class, Connectivity, Fitting, Mesh, Tessellation, Watertight},
-        ntree::{Balance, Balancing, CurvatureSizing, Dualization, Octree, Pairing},
+        mesh::{
+            Class, Connectivities, Connectivity, Fitting, Interfaces, Mesh, Tessellation,
+            Watertight,
+        },
+        ntree::{Balance, Balancing, CurvatureSizing, Dualization, Octree, Pairing, Tolerance},
         segmentation::Segmentation,
     },
     math::{Tensor, TensorVec},
     units::Length,
 };
-use std::{collections::HashSet, path::Path, time::Instant};
+use std::{collections::HashSet, num::NonZeroUsize, path::Path, time::Instant};
+
+/// How much larger than the tessellation the root of an octree is, as a fraction of its extent.
+const ROOT_MARGIN: f64 = 0.25;
+
+/// The margin for an octree that is cut, where the cells on the faces of its root must be outside.
+const CUT_MARGIN: &str = "2.25";
+
+/// The curvature tolerance for `edges` per radian, where zero disables curvature sizing.
+fn curvature_tolerance(edges: f64) -> Option<Tolerance> {
+    (edges > 0.0).then(|| relative(edges))
+}
 
 #[derive(Subcommand)]
 pub enum MeshSubcommand {
@@ -33,9 +47,15 @@ pub enum MeshSubcommand {
     Tri(MeshArgs),
 }
 
-/// Narrows the input help, shared by the mesh subcommands, to the inputs each one accepts.
-pub fn input_help(command: Command) -> Command {
+/// Adapts the arguments shared by the mesh subcommands to each one: the inputs it accepts,
+/// and a larger default margin for those that cut.
+pub fn per_subcommand(command: Command) -> Command {
     command.mut_subcommand("mesh", |mesh| {
+        let mesh = ["hexdom", "poly"].into_iter().fold(mesh, |mesh, name| {
+            mesh.mut_subcommand(name, |subcommand| {
+                subcommand.mut_arg("margin", |margin| margin.default_value(CUT_MARGIN))
+            })
+        });
         ["hexdom", "poly", "tet"]
             .into_iter()
             .fold(mesh, |mesh, name| {
@@ -127,13 +147,17 @@ pub struct MeshArgs {
     #[arg(long, default_value_t = 5.0, short = 's', value_name = "SCALE")]
     pub scale: f64,
 
+    /// Padding of the octree root, as a fraction of the largest extent (stl)
+    #[arg(long, default_value_t = ROOT_MARGIN, value_name = "FRACTION")]
+    pub margin: f64,
+
     /// Uniform mesh of the given element size instead of an octree (stl)
     #[arg(long, short = 'u', value_name = "SPACING")]
     pub uniform: Option<f64>,
 
-    /// Chord-error tolerance for curvature-driven refinement [default: disabled]
-    #[arg(long, short = 't', value_name = "TOL")]
-    pub tolerance: Option<f64>,
+    /// Edges per radian at the local radius of curvature, or 0 to disable
+    #[arg(default_value_t = ADAPTIVE_DEFAULT_CURVATURE, long, short = 'c', value_name = "EDGES")]
+    pub curvature: f64,
 
     /// Uses weak balancing instead of the default strong balancing
     #[arg(action, long)]
@@ -142,6 +166,10 @@ pub struct MeshArgs {
     /// Snaps the buffer layer onto the surface instead of a soft fit
     #[arg(action, long)]
     pub snap: bool,
+
+    /// Layers of elements at the boundary, of a tessellation (stl) input (hex | tet)
+    #[arg(long, default_value = "1", value_name = "NUM")]
+    pub layers: NonZeroUsize,
 
     /// Replaces shell hexahedra below this minimum scaled Jacobian along
     /// features with pyramids and refits, snapping both fits under --snap
@@ -252,6 +280,16 @@ fn reject_ignored(args: &MeshArgs, element: &Element) -> Result<(), ErrorWrapper
             "Tetrahedra require strong balancing, so --weak applies to mesh hex, hexdom, and poly only",
         ));
     }
+    if matches!(element, Element::HexDominant | Element::Polyhedra) && args.layers.get() > 1 {
+        return Err(ErrorWrapper::from(
+            "Only buffered meshes have layers, so --layers applies to mesh hex and tet only",
+        ));
+    }
+    if args.pyramids.is_some() && args.layers.get() > 1 {
+        return Err(ErrorWrapper::from(
+            "Pyramids replace the hexahedra of a single layer, so --pyramids needs --layers 1",
+        ));
+    }
     Ok(())
 }
 
@@ -273,6 +311,11 @@ pub fn mesh(element: Element, args: MeshArgs, quiet: bool) -> Result<(), ErrorWr
     if args.uniform.is_some() {
         return Err(ErrorWrapper::from(
             "Uniform lattice meshing applies to tessellation (stl) inputs only",
+        ));
+    }
+    if args.layers.get() > 1 {
+        return Err(ErrorWrapper::from(
+            "Boundary layers apply to tessellation (stl) inputs only",
         ));
     }
     let voxels = read_voxels(&args, quiet)?;
@@ -354,6 +397,24 @@ fn read_watertight(input: &str) -> Result<Watertight, ErrorWrapper> {
     })
 }
 
+/// Buffers a trimmed background with several layers of elements, by conforming it to the
+/// tessellation as its only material. The block is left unlabeled, as the buffers leave it.
+fn buffer_layers(
+    mesh: Mesh<3>,
+    tessellation: Watertight,
+    fitting: Fitting,
+    layers: usize,
+) -> Result<Mesh<3>, ErrorWrapper> {
+    let (connectivities, coordinates): (Connectivities, Coordinates<3>) = mesh.into();
+    let mut mesh = Mesh::from((
+        Connectivities::from((connectivities.into_blocks(), vec![0])),
+        coordinates,
+    ));
+    mesh.conform_layers(&Interfaces::new(vec![tessellation])?, fitting, layers)?;
+    let (connectivities, coordinates): (Connectivities, Coordinates<3>) = mesh.into();
+    Ok((connectivities.into_blocks(), coordinates).into())
+}
+
 /// Meshes a tessellation (stl) input into an all-hexahedral mesh.
 ///
 /// A background mesh of the enclosed volume is built first — the dual of an
@@ -394,10 +455,10 @@ fn hexahedralize(args: MeshArgs, quiet: bool) -> Result<(), ErrorWrapper> {
             &tessellation,
             args.scale,
             CurvatureSizing {
-                tolerance: args.tolerance.map(Length::meters),
+                tolerance: curvature_tolerance(args.curvature),
                 ..Default::default()
             },
-            0,
+            args.margin,
         )?;
         octree.equilibrate(balancing, Pairing::Regular)?;
         octree.dualize()
@@ -416,10 +477,12 @@ fn hexahedralize(args: MeshArgs, quiet: bool) -> Result<(), ErrorWrapper> {
         "   \x1b[1;96mBuffering\x1b[0m hexahedra onto geometry"
     );
     time = Instant::now();
-    let mesh = if let Some(threshold) = args.pyramids {
-        mesh.buffer_targeted(&tessellation, fitting, threshold)?
+    let mesh = if args.layers.get() > 1 {
+        buffer_layers(mesh, tessellation, fitting, args.layers.get())?
+    } else if let Some(threshold) = args.pyramids {
+        mesh.buffer_hexes_targeted(&tessellation, fitting, threshold)?
     } else {
-        mesh.buffer(&tessellation, fitting)?
+        mesh.buffer_hexes(&tessellation, fitting)?
     };
     let mesh = scaled(
         mesh,
@@ -471,7 +534,8 @@ fn tetrahedralize(args: MeshArgs, quiet: bool) -> Result<(), ErrorWrapper> {
             Balancing::Strong(1),
             Pairing::None,
             args.scale,
-            args.tolerance.map(Length::meters),
+            curvature_tolerance(args.curvature),
+            args.margin,
         )?
     };
     tessellation.trim(&mut mesh)?;
@@ -488,7 +552,11 @@ fn tetrahedralize(args: MeshArgs, quiet: bool) -> Result<(), ErrorWrapper> {
         "   \x1b[1;96mBuffering\x1b[0m tetrahedra onto geometry"
     );
     time = Instant::now();
-    let mesh = mesh.buffer_tets(&tessellation, fitting)?;
+    let mesh = if args.layers.get() > 1 {
+        buffer_layers(mesh, tessellation, fitting, args.layers.get())?
+    } else {
+        mesh.buffer_tets(&tessellation, fitting)?
+    };
     let mesh = scaled(
         mesh,
         [args.xscale, args.yscale, args.zscale],
@@ -544,11 +612,11 @@ fn cut(args: MeshArgs, element: &Element, quiet: bool) -> Result<(), ErrorWrappe
         } else {
             Balancing::Strong(args.levels)
         };
-        let tolerance = args.tolerance.map(Length::meters);
+        let tolerance = curvature_tolerance(args.curvature);
         if polyhedral {
-            tessellation.octree_background(balancing, args.scale, tolerance)
+            tessellation.octree_background(balancing, args.scale, tolerance, args.margin)
         } else {
-            tessellation.dual_background(balancing, args.scale, tolerance)
+            tessellation.dual_background(balancing, args.scale, tolerance, args.margin)
         }
     }?;
     let (elements, nodes) = retained(&background, &classes);

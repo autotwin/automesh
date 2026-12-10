@@ -48,8 +48,9 @@ automesh remesh adaptive --help
 - `--minimum <MIN>` — minimum edge length, used in high-curvature regions
   (required).
 - `--maximum <MAX>` — maximum edge length, used in flat regions (required).
-- `--tolerance <TOL>` — curvature tolerance controlling how strongly curvature
-  drives the local edge length (default: 0.1).
+- `--curvature <EDGES>` — edges per radian at the local radius of curvature,
+  so a shape is remeshed alike at any size; larger values refine curved
+  regions more (default: 5).
 - `--gradation <GRAD>` — size gradation factor controlling how smoothly the edge
   length transitions between the minimum and maximum (default: 0.5).
 
